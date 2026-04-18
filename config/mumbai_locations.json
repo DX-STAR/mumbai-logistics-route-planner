@@ -1,0 +1,24 @@
+{
+  "locations": {
+    "Andheri":    {"lat": 19.1136, "lon": 72.8697},
+    "Bandra":     {"lat": 19.0596, "lon": 72.8295},
+    "Dadar":      {"lat": 19.0178, "lon": 72.8478},
+    "Powai":      {"lat": 19.1197, "lon": 72.9051},
+    "Kurla":      {"lat": 19.0728, "lon": 72.8826},
+    "Thane":      {"lat": 19.2183, "lon": 72.9781},
+    "Borivali":   {"lat": 19.2307, "lon": 72.8567},
+    "Malad":      {"lat": 19.1863, "lon": 72.8484},
+    "Goregaon":   {"lat": 19.1663, "lon": 72.8526},
+    "Mulund":     {"lat": 19.1724, "lon": 72.9562},
+    "Vikhroli":   {"lat": 19.1075, "lon": 72.9254},
+    "Ghatkopar":  {"lat": 19.0863, "lon": 72.9082},
+    "Chembur":    {"lat": 19.0627, "lon": 72.8990},
+    "Sion":       {"lat": 19.0388, "lon": 72.8619},
+    "Worli":      {"lat": 19.0176, "lon": 72.8153},
+    "Colaba":     {"lat": 18.9067, "lon": 72.8147},
+    "Churchgate": {"lat": 18.9322, "lon": 72.8264},
+    "Parel":      {"lat": 18.9944, "lon": 72.8366},
+    "Dharavi":    {"lat": 19.0390, "lon": 72.8546},
+    "Juhu":       {"lat": 19.1008, "lon": 72.8265}
+  }
+}

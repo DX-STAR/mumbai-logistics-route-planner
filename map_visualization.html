@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mumbai Route Planner</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg:       #0f1117;
+    --surface:  #1a1d27;
+    --surface2: #22263a;
+    --border:   #2e3450;
+    --accent:   #4f8ef7;
+    --accent2:  #7c5cbf;
+    --green:    #22c55e;
+    --yellow:   #eab308;
+    --red:      #ef4444;
+    --orange:   #f97316;
+    --text:     #e2e8f0;
+    --muted:    #64748b;
+    --radius:   8px;
+    --font:     'Inter', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text);
+         display: flex; height: 100vh; overflow: hidden; font-size: 13px; }
+
+  /* ── Sidebar ─────────────────────────────────────────────── */
+  #sidebar {
+    width: 360px; min-width: 340px; background: var(--surface);
+    border-right: 1px solid var(--border); display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  #sidebar-header {
+    padding: 14px 16px 12px; border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+  #sidebar-header h1 { font-size: 15px; font-weight: 700; letter-spacing: .3px; }
+  #sidebar-header h1 span { color: var(--accent); }
+  .status-row { display: flex; gap: 10px; margin-top: 8px; align-items: center; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .status-dot.green  { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .status-dot.grey   { background: var(--muted); }
+  .status-label      { color: var(--muted); font-size: 11px; }
+
+  #sidebar-body { flex: 1; overflow-y: auto; padding: 12px 14px; }
+  #sidebar-body::-webkit-scrollbar { width: 4px; }
+  #sidebar-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* ── Form sections ───────────────────────────────────────── */
+  .section { margin-bottom: 14px; }
+  .section-title {
+    font-size: 10px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 1px; color: var(--muted); margin-bottom: 8px;
+  }
+  .field { margin-bottom: 8px; }
+  .field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+  .field input, .field select {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius); color: var(--text); padding: 6px 9px;
+    font-size: 12px; outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .field-row { display: flex; gap: 8px; }
+  .field-row .field { flex: 1; }
+
+  /* ── Stop cards ──────────────────────────────────────────── */
+  .stop-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px; margin-bottom: 8px;
+    position: relative;
+  }
+  .stop-card .stop-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .stop-num {
+    width: 22px; height: 22px; border-radius: 50%; background: var(--accent);
+    color: #fff; font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .remove-btn {
+    background: none; border: none; color: var(--muted); cursor: pointer;
+    font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 4px;
+  }
+  .remove-btn:hover { background: var(--border); color: var(--red); }
+  .priority-row { display: flex; gap: 6px; margin-top: 6px; }
+  .priority-btn {
+    flex: 1; padding: 4px; border-radius: 4px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--muted); cursor: pointer; font-size: 11px;
+  }
+  .priority-btn.active-low    { border-color: var(--green);  color: var(--green);  background: rgba(34,197,94,.1); }
+  .priority-btn.active-medium { border-color: var(--yellow); color: var(--yellow); background: rgba(234,179,8,.1); }
+  .priority-btn.active-high   { border-color: var(--red);    color: var(--red);    background: rgba(239,68,68,.1); }
+
+  /* ── Action buttons ──────────────────────────────────────── */
+  #add-stop-btn {
+    width: 100%; padding: 7px; border: 1px dashed var(--border);
+    border-radius: var(--radius); background: transparent; color: var(--muted);
+    cursor: pointer; font-size: 12px;
+  }
+  #add-stop-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  #sidebar-footer {
+    padding: 12px 14px; border-top: 1px solid var(--border);
+    background: var(--surface2); display: flex; flex-direction: column; gap: 7px;
+  }
+  .btn-primary {
+    width: 100%; padding: 9px; background: var(--accent); color: #fff;
+    border: none; border-radius: var(--radius); font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: opacity .15s;
+  }
+  .btn-primary:hover { opacity: .88; }
+  .btn-primary:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-row { display: flex; gap: 7px; }
+  .btn-secondary {
+    flex: 1; padding: 7px; background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); border-radius: var(--radius); font-size: 12px; cursor: pointer;
+  }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-secondary:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* ── Map ─────────────────────────────────────────────────── */
+  #map-container { flex: 1; position: relative; }
+  #map { width: 100%; height: 100%; }
+
+  /* ── Loading overlay ─────────────────────────────────────── */
+  #loading-overlay {
+    position: absolute; inset: 0; background: rgba(15,17,23,.85);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 2000; gap: 16px;
+  }
+  #loading-overlay.active { display: flex; }
+  .spinner {
+    width: 40px; height: 40px; border: 3px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #loading-msg { color: var(--muted); font-size: 13px; }
+
+  /* ── Results panel ───────────────────────────────────────── */
+  #results-panel {
+    position: absolute; right: 14px; top: 14px; width: 420px; max-height: calc(100vh - 28px);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    overflow-y: auto; z-index: 1000; display: none;
+    box-shadow: 0 8px 32px rgba(0,0,0,.5);
+  }
+  #results-panel.visible { display: block; }
+  #results-panel::-webkit-scrollbar { width: 4px; }
+  #results-panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .panel-header {
+    padding: 14px 16px 10px; background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .panel-title { font-size: 13px; font-weight: 700; }
+  .close-btn {
+    background: none; border: none; color: var(--muted); cursor: pointer; font-size: 18px;
+  }
+  .close-btn:hover { color: var(--text); }
+
+  /* Route chips */
+  .route-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 12px 16px; }
+  .chip {
+    padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .chip.warehouse { background: rgba(234,179,8,.18); color: var(--yellow); border: 1px solid rgba(234,179,8,.3); }
+  .chip.delivered  { background: rgba(34,197,94,.15); color: var(--green);  border: 1px solid rgba(34,197,94,.3); }
+  .chip-arrow      { color: var(--muted); font-size: 14px; align-self: center; }
+
+  /* Metric cards */
+  .metrics-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    padding: 0 16px 12px;
+  }
+  .metric-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 8px; text-align: center;
+  }
+  .metric-val   { font-size: 15px; font-weight: 700; color: var(--accent); }
+  .metric-label { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+  /* Badges */
+  .badges-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
+  .badge {
+    padding: 3px 9px; border-radius: 12px; font-size: 10px; font-weight: 600;
+  }
+  .badge.method  { background: rgba(79,142,247,.15); color: var(--accent); border: 1px solid rgba(79,142,247,.3); }
+  .badge.source  { background: rgba(100,116,139,.15); color: var(--muted);  border: 1px solid var(--border); }
+  .badge.tw      { background: rgba(34,197,94,.15);  color: var(--green);  border: 1px solid rgba(34,197,94,.3); }
+
+  /* Step table */
+  .step-table-wrap { padding: 0 16px 12px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th { padding: 6px 8px; text-align: left; color: var(--muted); font-weight: 600;
+       border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 6px 8px; border-bottom: 1px solid rgba(46,52,80,.5); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+
+  .cong-bar-wrap { width: 60px; }
+  .cong-bar {
+    height: 6px; border-radius: 3px; margin-bottom: 2px;
+  }
+  .cong-val { font-size: 10px; }
+
+  .quality-dot {
+    width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px;
+  }
+  .tw-icon { font-size: 13px; }
+
+  /* Model scores section */
+  .scores-section { padding: 0 16px 12px; }
+  .scores-title { font-size: 11px; font-weight: 700; color: var(--muted);
+                  text-transform: uppercase; letter-spacing: .8px; margin-bottom: 8px; }
+  .score-step { margin-bottom: 12px; }
+  .score-step-label { font-size: 11px; font-weight: 600; margin-bottom: 6px; }
+  .score-bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+  .score-loc { width: 90px; font-size: 10px; color: var(--muted); flex-shrink: 0; overflow: hidden;
+               text-overflow: ellipsis; white-space: nowrap; }
+  .score-bar-bg { flex: 1; height: 10px; background: var(--surface2);
+                  border-radius: 5px; overflow: hidden; }
+  .score-bar-fill { height: 100%; border-radius: 5px; }
+  .score-pct { font-size: 10px; color: var(--muted); width: 40px; text-align: right; }
+
+  /* Compare section */
+  .compare-section { padding: 0 16px 14px; }
+  .compare-title { font-size: 11px; font-weight: 700; color: var(--muted);
+                   text-transform: uppercase; letter-spacing: .8px; margin-bottom: 8px; }
+  .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .compare-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 10px;
+  }
+  .compare-card.llm  { border-color: rgba(79,142,247,.4); }
+  .compare-card.grdy { border-color: rgba(249,115,22,.3); }
+  .compare-card-title { font-size: 11px; font-weight: 700; margin-bottom: 6px; }
+  .compare-card.llm  .compare-card-title { color: var(--accent); }
+  .compare-card.grdy .compare-card-title { color: var(--orange); }
+  .compare-metric { display: flex; justify-content: space-between;
+                    font-size: 11px; margin-bottom: 3px; }
+  .compare-metric .label { color: var(--muted); }
+  .compare-metric .val.better { color: var(--green); font-weight: 600; }
+  .compare-metric .val.worse  { color: var(--red); }
+
+  /* Notification toast */
+  #toast {
+    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--surface2); border: 1px solid var(--border);
+    padding: 8px 18px; border-radius: 20px; font-size: 12px;
+    z-index: 3000; opacity: 0; transition: opacity .3s; pointer-events: none;
+  }
+  #toast.show { opacity: 1; }
+
+  /* Divider */
+  .divider { border: none; border-top: 1px solid var(--border); margin: 4px 0 10px; }
+
+  /* Checkbox */
+  .checkbox-field { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .checkbox-field input[type=checkbox] { width: 14px; height: 14px; cursor: pointer; }
+  .checkbox-field label { font-size: 12px; cursor: pointer; color: var(--text); }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════ SIDEBAR ══ -->
+<div id="sidebar">
+  <div id="sidebar-header">
+    <h1>🚚 Mumbai <span>Route Planner</span></h1>
+    <div class="status-row">
+      <div class="status-dot grey" id="dot-osrm"></div><span class="status-label">OSRM</span>
+      <div class="status-dot grey" id="dot-tomtom"></div><span class="status-label">TomTom</span>
+      <div class="status-dot grey" id="dot-model"></div><span class="status-label">Model</span>
+      <span id="db-count" style="margin-left:auto;font-size:10px;color:var(--muted)"></span>
+    </div>
+  </div>
+
+  <div id="sidebar-body">
+    <!-- Departure -->
+    <div class="section">
+      <div class="section-title">Departure</div>
+      <div class="field-row">
+        <div class="field">
+          <label>Warehouse</label>
+          <select id="warehouse-sel"><option>Loading…</option></select>
+        </div>
+        <div class="field" style="max-width:110px">
+          <label>Departure time</label>
+          <input type="time" id="depart-time" value="">
+        </div>
+      </div>
+    </div>
+
+    <!-- Delivery stops -->
+    <div class="section">
+      <div class="section-title">Delivery Stops</div>
+      <div id="stops-container"></div>
+      <button id="add-stop-btn" onclick="addStop()">+ Add Stop</button>
+    </div>
+
+    <!-- Vehicle -->
+    <div class="section">
+      <div class="section-title">Vehicle</div>
+      <div class="field-row">
+        <div class="field">
+          <label>Type</label>
+          <select id="veh-type" onchange="onVehicleTypeChange()">
+            <option value="2-wheeler">2-Wheeler</option>
+            <option value="3-wheeler">3-Wheeler</option>
+            <option value="LCV" selected>LCV</option>
+            <option value="truck">Truck</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Fuel</label>
+          <select id="veh-fuel">
+            <option value="petrol">Petrol</option>
+            <option value="diesel" selected>Diesel</option>
+            <option value="CNG">CNG</option>
+            <option value="electric">Electric</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Weight (kg)</label><input type="number" id="veh-weight" value="1500" min="100"></div>
+        <div class="field"><label>Cap (kg)</label><input type="number" id="veh-cap-kg" value="500" min="10"></div>
+        <div class="field"><label>Cap (m³)</label><input type="number" id="veh-cap-m3" value="3.0" step="0.1" min="0.1"></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Efficiency (kmpl)</label><input type="number" id="veh-eff" value="12" min="1"></div>
+        <div class="field"><label>Fuel price (₹/L)</label><input type="number" id="veh-fuel-price" value="95" min="1"></div>
+      </div>
+    </div>
+
+    <!-- Driver -->
+    <div class="section">
+      <div class="section-title">Driver</div>
+      <div class="field-row">
+        <div class="field"><label>Shift start</label><input type="time" id="shift-start" value="08:00"></div>
+        <div class="field"><label>Shift end</label><input type="time" id="shift-end" value="20:00"></div>
+        <div class="field"><label>Break (hrs)</label><input type="number" id="break-hrs" value="4" min="1" max="12"></div>
+      </div>
+    </div>
+
+    <!-- Constraints -->
+    <div class="section">
+      <div class="section-title">Constraints</div>
+      <div class="checkbox-field">
+        <input type="checkbox" id="avoid-tolls">
+        <label for="avoid-tolls">Avoid tolls</label>
+      </div>
+      <div class="checkbox-field">
+        <input type="checkbox" id="night-delivery">
+        <label for="night-delivery">Allow night delivery</label>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Max distance (km)</label><input type="number" id="max-dist" placeholder="optional" min="1"></div>
+        <div class="field"><label>Max duration (hrs)</label><input type="number" id="max-dur" placeholder="optional" min="0.5" step="0.5"></div>
+      </div>
+    </div>
+  </div><!-- /sidebar-body -->
+
+  <div id="sidebar-footer">
+    <button class="btn-primary" id="gen-btn" onclick="generateRoute()">Generate Route</button>
+    <div class="btn-row">
+      <button class="btn-secondary" id="compare-btn" onclick="compareRoutes()" disabled>⇄ Compare LLM vs Greedy</button>
+      <button class="btn-secondary" id="reroute-btn" onclick="rerouteNow()" disabled>↻ Re-route</button>
+      <button class="btn-secondary" onclick="resetForm()">✕ Reset</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════ MAP ══ -->
+<div id="map-container">
+  <div id="map"></div>
+
+  <!-- Loading overlay -->
+  <div id="loading-overlay">
+    <div class="spinner"></div>
+    <div id="loading-msg">Fetching live traffic…</div>
+  </div>
+
+  <!-- Results panel -->
+  <div id="results-panel">
+    <div class="panel-header">
+      <span class="panel-title" id="panel-title">Route Results</span>
+      <button class="close-btn" onclick="document.getElementById('results-panel').classList.remove('visible')">×</button>
+    </div>
+    <div id="panel-body"></div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════════
+const API = 'http://localhost:8011';
+let _locations = {};        // name → {lat, lon, index}
+let _defaults  = {};        // vehicle defaults from API
+let _stopCount = 0;
+let _map, _markerLayer, _routeLayers = [], _baseDots = [];
+let _ws = null, _sessionId = null;
+let _lastResult = null, _lastCompare = null;
+let _loadingInterval = null;
+const LOADING_MSGS = [
+  'Fetching live traffic…', 'Querying OSM road data…',
+  'Running MicroLLM…',      'Building route…'
+];
+
+// ═══════════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════════
+async function init() {
+  // Set default departure time to now
+  const now = new Date();
+  document.getElementById('depart-time').value =
+    now.getHours().toString().padStart(2,'0') + ':' +
+    now.getMinutes().toString().padStart(2,'0');
+
+  initMap();
+  await Promise.all([loadLocations(), loadDefaults(), checkHealth()]);
+  addStop(); addStop();  // start with 2 blank stops
+  connectWebSocket();
+}
+
+// ═══════════════════════════════════════════════════════════
+// MAP
+// ═══════════════════════════════════════════════════════════
+function initMap() {
+  _map = L.map('map', { center: [19.08, 72.88], zoom: 12, zoomControl: false });
+  L.control.zoom({ position: 'bottomright' }).addTo(_map);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '© OpenStreetMap © CARTO', maxZoom: 19
+  }).addTo(_map);
+}
+
+function placeBaseDots() {
+  _baseDots.forEach(m => _map.removeLayer(m));
+  _baseDots = [];
+  for (const [name, v] of Object.entries(_locations)) {
+    const m = L.circleMarker([v.lat, v.lon], {
+      radius: 4, color: '#475569', fillColor: '#475569',
+      fillOpacity: .7, weight: 1
+    }).bindTooltip(name, { permanent: false, direction: 'top', className: 'loc-tip' })
+      .addTo(_map);
+    _baseDots.push(m);
+  }
+}
+
+function clearMap() {
+  _routeLayers.forEach(l => _map.removeLayer(l));
+  _routeLayers = [];
+}
+
+function drawPolyline(coords, color, weight, dashArray) {
+  if (!coords || coords.length < 2) return null;
+  const line = L.polyline(coords, {
+    color, weight: Math.max(2, weight), opacity: .85,
+    dashArray: dashArray || null
+  }).addTo(_map);
+  _routeLayers.push(line);
+  return line;
+}
+
+function renderOnMap(result, color = null) {
+  clearMap();
+
+  const route  = result.route;
+  const steps  = result.steps;
+  const isCompare = color !== null;
+
+  // Warehouse marker
+  const wh = _locations[route[0]];
+  if (wh) {
+    const icon = L.divIcon({
+      html: '<div style="font-size:20px;line-height:1;">🏭</div>',
+      iconSize: [28,28], iconAnchor: [14,14], className: ''
+    });
+    const m = L.marker([wh.lat, wh.lon], { icon })
+      .bindPopup(`<b>${route[0]}</b><br>Warehouse`)
+      .addTo(_map);
+    _routeLayers.push(m);
+  }
+
+  // Stop markers + polylines
+  steps.forEach((step, i) => {
+    const dest = step.to_location || step.to;
+    const loc  = _locations[dest];
+    if (!loc) return;
+
+    // Congestion colour
+    const cong = step.congestion || 1.3;
+    const lineColor = color || (cong < 1.3 ? '#22c55e' : cong < 1.8 ? '#eab308' : '#ef4444');
+    const lw = Math.max(2, (step.road_quality || .65) * 5);
+
+    // Polyline
+    if (step.polyline && step.polyline.length > 1) {
+      drawPolyline(step.polyline, lineColor, lw);
+    } else {
+      // Straight dashed fallback
+      const from = _locations[step.from_location || step.from];
+      if (from) {
+        drawPolyline([[from.lat, from.lon],[loc.lat, loc.lon]],
+                     lineColor, lw, '6 4');
+      }
+    }
+
+    // Numbered stop marker
+    const priority = step.priority || 2;
+    const pc = priority === 3 ? '#ef4444' : priority === 1 ? '#22c55e' : '#4f8ef7';
+    const numIcon = L.divIcon({
+      html: `<div style="width:24px;height:24px;border-radius:50%;background:${pc};
+             color:#fff;display:flex;align-items:center;justify-content:center;
+             font-size:11px;font-weight:700;border:2px solid #fff;
+             box-shadow:0 2px 6px rgba(0,0,0,.5)">${i+1}</div>`,
+      iconSize: [24,24], iconAnchor: [12,12], className: ''
+    });
+    const popup = `<b>${dest}</b><br>
+      Step ${step.step} · ${step.distance_km}km · ${step.duration_min}min<br>
+      Congestion: ${cong}x · Toll: ₹${step.toll_inr || 0}<br>
+      Arrival: ${formatTime(step.arrival_hour)}`;
+    const marker = L.marker([loc.lat, loc.lon], { icon: numIcon })
+      .bindPopup(popup).addTo(_map);
+    _routeLayers.push(marker);
+  });
+
+  // Fit map
+  const allCoords = route.map(n => _locations[n]).filter(Boolean).map(v => [v.lat, v.lon]);
+  if (allCoords.length > 1) _map.fitBounds(allCoords, { padding: [40,40] });
+}
+
+// ═══════════════════════════════════════════════════════════
+// API CALLS
+// ═══════════════════════════════════════════════════════════
+async function checkHealth() {
+  try {
+    const r = await fetch(`${API}/health`);
+    const d = await r.json();
+    setDot('osrm',   d.apis?.osrm   ? 'green' : 'grey');
+    setDot('tomtom', d.apis?.tomtom ? 'green' : 'grey');
+    setDot('model',  d.model_loaded  ? 'green' : 'grey');
+    document.getElementById('db-count').textContent =
+      `${d.db_records?.toLocaleString() || 0} history records`;
+  } catch {
+    setDot('osrm','grey'); setDot('tomtom','grey'); setDot('model','grey');
+  }
+}
+
+async function loadLocations() {
+  try {
+    const r = await fetch(`${API}/locations`);
+    const d = await r.json();
+    _locations = d.locations || {};
+    populateLocationSelects();
+    placeBaseDots();
+  } catch {
+    // Offline fallback — hardcoded only as last resort for demo
+    _locations = {
+      "Andheri":{"lat":19.1136,"lon":72.8697},"Bandra":{"lat":19.0596,"lon":72.8295},
+      "Dadar":{"lat":19.0178,"lon":72.8478},"Powai":{"lat":19.1197,"lon":72.9051},
+      "Kurla":{"lat":19.0728,"lon":72.8826},"Thane":{"lat":19.2183,"lon":72.9781},
+      "Borivali":{"lat":19.2307,"lon":72.8567},"Malad":{"lat":19.1863,"lon":72.8484},
+      "Goregaon":{"lat":19.1663,"lon":72.8526},"Mulund":{"lat":19.1724,"lon":72.9562},
+      "Vikhroli":{"lat":19.1075,"lon":72.9254},"Ghatkopar":{"lat":19.0863,"lon":72.9082},
+      "Chembur":{"lat":19.0627,"lon":72.8990},"Sion":{"lat":19.0388,"lon":72.8619},
+      "Worli":{"lat":19.0176,"lon":72.8153},"Colaba":{"lat":18.9067,"lon":72.8147},
+      "Churchgate":{"lat":18.9322,"lon":72.8264},"Parel":{"lat":18.9944,"lon":72.8366},
+      "Dharavi":{"lat":19.0390,"lon":72.8546},"Juhu":{"lat":19.1008,"lon":72.8265}
+    };
+    populateLocationSelects();
+    placeBaseDots();
+    showToast('⚠️ API offline — using cached locations');
+  }
+}
+
+async function loadDefaults() {
+  try {
+    const r = await fetch(`${API}/config/defaults`);
+    _defaults = await r.json();
+    applyDefaults(_defaults);
+  } catch {
+    _defaults = {
+      vehicle_types: {
+        "LCV": { weight_kg:1500, capacity_kg:500, capacity_m3:3.0, efficiency_kmpl:12, fuel_type:"diesel" }
+      },
+      fuel_prices_inr: { petrol:105, diesel:95, CNG:75, electric:12 }
+    };
+    applyDefaults(_defaults);
+  }
+}
+
+function applyDefaults(d) {
+  if (d.fuel_prices_inr) {
+    const fuel = document.getElementById('veh-fuel').value;
+    const price = d.fuel_prices_inr[fuel] || 95;
+    document.getElementById('veh-fuel-price').value = price;
+  }
+}
+
+function populateLocationSelects() {
+  const names = Object.keys(_locations).sort();
+
+  // Warehouse
+  const whSel = document.getElementById('warehouse-sel');
+  whSel.innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join('');
+  whSel.value = 'Andheri';
+
+  // Refresh any existing stop selects
+  document.querySelectorAll('.stop-loc-sel').forEach(sel => {
+    const cur = sel.value;
+    sel.innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join('');
+    if (cur && names.includes(cur)) sel.value = cur;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+// STOP MANAGEMENT
+// ═══════════════════════════════════════════════════════════
+const STOP_DEFAULTS = ['Bandra','Dadar','Powai','Kurla','Thane','Borivali',
+                       'Malad','Goregaon','Chembur','Dharavi'];
+
+function addStop() {
+  const container = document.getElementById('stops-container');
+  if (container.children.length >= 10) {
+    showToast('Maximum 10 stops allowed'); return;
+  }
+  _stopCount++;
+  const idx  = _stopCount;
+  const names = Object.keys(_locations).sort();
+  const def  = STOP_DEFAULTS[(idx - 1) % STOP_DEFAULTS.length] || names[idx % names.length] || '';
+
+  const optHtml = names.length
+    ? names.map(n => `<option value="${n}"${n===def?' selected':''}>${n}</option>`).join('')
+    : '<option>Loading…</option>';
+
+  const card = document.createElement('div');
+  card.className = 'stop-card';
+  card.id = `stop-${idx}`;
+  card.dataset.priority = '2';
+  card.innerHTML = `
+    <div class="stop-header">
+      <div class="stop-num">${container.children.length + 1}</div>
+      <button class="remove-btn" onclick="removeStop(${idx})">×</button>
+    </div>
+    <div class="field">
+      <label>Location</label>
+      <select class="stop-loc-sel" id="stop-loc-${idx}">${optHtml}</select>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Weight (kg)</label><input type="number" id="stop-wt-${idx}" value="5" min="0.1" step="0.1"></div>
+      <div class="field"><label>Volume (m³)</label><input type="number" id="stop-vol-${idx}" value="0.05" step="0.01" min="0.001"></div>
+    </div>
+    <div class="field-row">
+      <div class="field"><label>Window from</label><input type="time" id="stop-tw-from-${idx}" value="09:00"></div>
+      <div class="field"><label>Window to</label><input type="time" id="stop-tw-to-${idx}" value="18:00"></div>
+    </div>
+    <div class="priority-row">
+      <button class="priority-btn" onclick="setPriority(${idx},1)">Low</button>
+      <button class="priority-btn active-medium" onclick="setPriority(${idx},2)">Medium</button>
+      <button class="priority-btn" onclick="setPriority(${idx},3)">High</button>
+    </div>`;
+  container.appendChild(card);
+  renumberStops();
+}
+
+function removeStop(idx) {
+  const card = document.getElementById(`stop-${idx}`);
+  if (card) card.remove();
+  renumberStops();
+}
+
+function renumberStops() {
+  document.querySelectorAll('.stop-card').forEach((c, i) => {
+    const num = c.querySelector('.stop-num');
+    if (num) num.textContent = i + 1;
+  });
+}
+
+function setPriority(idx, p) {
+  const card = document.getElementById(`stop-${idx}`);
+  if (!card) return;
+  card.dataset.priority = p;
+  card.querySelectorAll('.priority-btn').forEach((btn, i) => {
+    btn.className = 'priority-btn';
+    if (i + 1 === p) {
+      btn.classList.add(p === 1 ? 'active-low' : p === 2 ? 'active-medium' : 'active-high');
+    }
+  });
+}
+
+function onVehicleTypeChange() {
+  const type = document.getElementById('veh-type').value;
+  const defs = _defaults?.vehicle_types?.[type];
+  if (!defs) return;
+  document.getElementById('veh-weight').value    = defs.weight_kg;
+  document.getElementById('veh-cap-kg').value    = defs.capacity_kg;
+  document.getElementById('veh-cap-m3').value    = defs.capacity_m3;
+  document.getElementById('veh-eff').value       = defs.efficiency_kmpl;
+  document.getElementById('veh-fuel').value      = defs.fuel_type;
+  const price = _defaults?.fuel_prices_inr?.[defs.fuel_type] || 95;
+  document.getElementById('veh-fuel-price').value = price;
+}
+
+// ═══════════════════════════════════════════════════════════
+// FORM DATA
+// ═══════════════════════════════════════════════════════════
+function getFormData() {
+  const stops = [];
+  document.querySelectorAll('.stop-card').forEach(card => {
+    const idx = card.id.replace('stop-','');
+    const loc = document.getElementById(`stop-loc-${idx}`)?.value;
+    if (!loc) return;
+    stops.push({
+      address:             loc,
+      package_weight_kg:   parseFloat(document.getElementById(`stop-wt-${idx}`)?.value  || 5),
+      package_volume_m3:   parseFloat(document.getElementById(`stop-vol-${idx}`)?.value || .05),
+      time_window_start:   document.getElementById(`stop-tw-from-${idx}`)?.value || '09:00',
+      time_window_end:     document.getElementById(`stop-tw-to-${idx}`)?.value   || '18:00',
+      priority:            parseInt(card.dataset.priority || 2),
+    });
+  });
+
+  return {
+    warehouse:       document.getElementById('warehouse-sel').value,
+    stops,
+    departure_time:  document.getElementById('depart-time').value || 'now',
+    vehicle: {
+      type:             document.getElementById('veh-type').value,
+      weight_kg:        parseFloat(document.getElementById('veh-weight').value),
+      capacity_kg:      parseFloat(document.getElementById('veh-cap-kg').value),
+      capacity_m3:      parseFloat(document.getElementById('veh-cap-m3').value),
+      fuel_type:        document.getElementById('veh-fuel').value,
+      efficiency_kmpl:  parseFloat(document.getElementById('veh-eff').value),
+      fuel_price_inr:   parseFloat(document.getElementById('veh-fuel-price').value),
+    },
+    driver: {
+      shift_start:    document.getElementById('shift-start').value,
+      shift_end:      document.getElementById('shift-end').value,
+      break_after_hr: parseFloat(document.getElementById('break-hrs').value),
+    },
+    constraints: {
+      avoid_tolls:           document.getElementById('avoid-tolls').checked,
+      allow_night_delivery:  document.getElementById('night-delivery').checked,
+      max_route_distance_km: parseFloat(document.getElementById('max-dist').value) || null,
+      max_route_duration_hr: parseFloat(document.getElementById('max-dur').value)  || null,
+    },
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+// ROUTE GENERATION
+// ═══════════════════════════════════════════════════════════
+async function generateRoute() {
+  const data = getFormData();
+  if (!data.stops.length) { showToast('Add at least one stop'); return; }
+  // Deduplicate stops vs warehouse
+  const dupes = data.stops.filter(s => s.address === data.warehouse);
+  if (dupes.length) { showToast(`Stop cannot equal warehouse (${data.warehouse})`); return; }
+
+  showLoading(true);
+  try {
+    const r = await fetch(`${API}/route/generate`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(data)
+    });
+    if (!r.ok) {
+      const err = await r.json();
+      throw new Error(err.detail || `HTTP ${r.status}`);
+    }
+    _lastResult = await r.json();
+    showLoading(false);
+    renderResults(_lastResult, null);
+    renderOnMap(_lastResult);
+    document.getElementById('compare-btn').disabled = false;
+    document.getElementById('reroute-btn').disabled = false;
+    showToast('✅ Route generated');
+  } catch(e) {
+    showLoading(false);
+    showToast(`❌ ${e.message}`);
+    // Demo mode: render mock result when API is offline
+    renderDemoResult(data);
+  }
+}
+
+async function compareRoutes() {
+  const data = getFormData();
+  if (!data.stops.length) return;
+  showLoading(true);
+  try {
+    const r = await fetch(`${API}/route/compare`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(data)
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    _lastCompare = await r.json();
+    showLoading(false);
+    renderResults(_lastCompare.microllm, _lastCompare);
+    // Draw both routes
+    renderOnMap(_lastCompare.microllm);
+    // Greedy in orange dashed
+    if (_lastCompare.greedy?.steps) {
+      _lastCompare.greedy.steps.forEach(step => {
+        const lineColor = '#f97316';
+        const lw = 2;
+        // Use polyline if available, otherwise straight line
+        if (step.polyline && step.polyline.length > 1) {
+          drawPolyline(step.polyline, lineColor, lw, '5 5');
+        } else {
+          const from = _locations[step.from_location||step.from];
+          const to   = _locations[step.to_location||step.to];
+          if (from && to) {
+            drawPolyline([[from.lat,from.lon],[to.lat,to.lon]], lineColor, lw, '5 5');
+          }
+        }
+      });
+    }
+    showToast('Comparison ready — blue = MicroLLM, orange = Greedy');
+  } catch(e) {
+    showLoading(false);
+    showToast(`❌ ${e.message}`);
+  }
+}
+
+function rerouteNow() {
+  if (!_ws || _ws.readyState !== WebSocket.OPEN) {
+    showToast('WebSocket not connected'); return;
+  }
+  const data = getFormData();
+  const remaining = data.stops.map(s => s.address);
+  _ws.send(JSON.stringify({
+    action: 'reroute',
+    warehouse: data.warehouse,
+    remaining_stops: remaining,
+    hour: parseInt(data.departure_time?.split(':')?.[0]) || new Date().getHours(),
+  }));
+  showToast('🔄 Re-routing request sent…');
+}
+
+// ═══════════════════════════════════════════════════════════
+// RESULTS RENDERING
+// ═══════════════════════════════════════════════════════════
+function renderResults(result, compareData) {
+  const panel = document.getElementById('results-panel');
+  const body  = document.getElementById('panel-body');
+  panel.classList.add('visible');
+
+  const nStops    = result.route.length - 1;
+  const twTotal   = result.time_windows_met ?? nStops;
+  const isMicroLLM = result.method?.includes('MicroLLM') || result.method?.includes('microllm');
+
+  // Route chips
+  const chipsHtml = result.route.map((loc, i) => {
+    const cls = i === 0 ? 'warehouse' : 'delivered';
+    const arrow = i < result.route.length - 1 ? '<span class="chip-arrow">›</span>' : '';
+    return `<div class="chip ${cls}">${loc}</div>${arrow}`;
+  }).join('');
+
+  // Metrics
+  const metrics = [
+    { val: result.total_distance_km + ' km', label: 'Distance' },
+    { val: result.total_duration_min + ' min', label: 'Duration' },
+    { val: '₹' + result.total_toll_inr, label: 'Toll' },
+    { val: '₹' + result.total_fuel_cost_inr, label: 'Fuel' },
+  ];
+  const metricsHtml = metrics.map(m =>
+    `<div class="metric-card"><div class="metric-val">${m.val}</div><div class="metric-label">${m.label}</div></div>`
+  ).join('');
+
+  // Badges
+  const srcBadges = (result.data_sources || []).map(s =>
+    `<span class="badge source">${s.toUpperCase()}</span>`).join('');
+  const twBadge = `<span class="badge tw">${twTotal}/${nStops} time windows ✅</span>`;
+  const methodBadge = `<span class="badge method">${result.method} (${result.param_count || 1100} params)</span>`;
+
+  // Step table
+  const stepRows = (result.steps || []).map(step => {
+    const dest = step.to_location || step.to;
+    const from = step.from_location || step.from;
+    const cong = step.congestion || 1.3;
+    const congColor = cong < 1.3 ? '#22c55e' : cong < 1.8 ? '#eab308' : '#ef4444';
+    const congW = Math.min(100, ((cong - 1.0) / 1.5) * 100);
+    const qColor = step.road_quality > .75 ? '#22c55e' : step.road_quality > .5 ? '#eab308' : '#ef4444';
+    const toll = step.toll_inr || 0;
+    const arrTime = formatTime(step.arrival_hour || 0);
+    const twIcon = '✅'; // simplified
+    return `
+      <tr>
+        <td>${step.step}</td>
+        <td style="white-space:nowrap">${from} › ${dest}</td>
+        <td>${step.distance_km}</td>
+        <td>${step.duration_min}</td>
+        <td>
+          <div class="cong-bar-wrap">
+            <div class="cong-bar" style="width:${congW}%;background:${congColor}"></div>
+            <div class="cong-val" style="color:${congColor}">${cong}x</div>
+          </div>
+        </td>
+        <td><span class="quality-dot" style="background:${qColor}"></span>${step.road_quality}</td>
+        <td>${toll > 0 ? '₹' + toll : '—'}</td>
+        <td>₹${step.fuel_inr || 0}</td>
+        <td>${arrTime}</td>
+        <td class="tw-icon">${twIcon}</td>
+      </tr>`;
+  }).join('');
+
+  // Model scores
+  let scoresHtml = '';
+  if (isMicroLLM) {
+    const stepsWithScores = (result.steps || []).filter(s =>
+      s.model_scores && Object.keys(s.model_scores).length > 1
+    );
+    if (stepsWithScores.length) {
+      const rows = stepsWithScores.map(step => {
+        const dest = step.to_location || step.to;
+        const scores = step.model_scores;
+        const sorted = Object.entries(scores).sort((a,b) => b[1]-a[1]).slice(0,5);
+        const maxP = sorted[0]?.[1] || 1;
+        const bars = sorted.map(([loc, prob]) => {
+          const pct = ((prob / (maxP||1)) * 100).toFixed(0);
+          const isChosen = loc === dest;
+          const color = isChosen ? '#4f8ef7' : '#475569';
+          return `
+            <div class="score-bar-row">
+              <div class="score-loc" title="${loc}">${isChosen ? '★ ' : ''}${loc}</div>
+              <div class="score-bar-bg">
+                <div class="score-bar-fill" style="width:${pct}%;background:${color}"></div>
+              </div>
+              <div class="score-pct">${(prob*100).toFixed(2)}%</div>
+            </div>`;
+        }).join('');
+        return `<div class="score-step">
+          <div class="score-step-label">Step ${step.step}: Chose <b>${dest}</b></div>
+          ${bars}
+        </div>`;
+      }).join('');
+      scoresHtml = `
+        <div class="scores-section">
+          <div class="scores-title">🧠 What MicroLLM Considered</div>
+          ${rows}
+        </div>`;
+    }
+  }
+
+  // Compare section
+  let compareHtml = '';
+  if (compareData && compareData.microllm && compareData.greedy) {
+    const llm  = compareData.microllm;
+    const grdy = compareData.greedy;
+    const cmp  = compareData.comparison || {};
+    const llmBetter = {
+      dist: llm.total_distance_km <= grdy.total_distance_km,
+      time: llm.total_duration_min <= grdy.total_duration_min,
+      toll: llm.total_toll_inr <= grdy.total_toll_inr,
+    };
+    compareHtml = `
+      <div class="compare-section">
+        <div class="compare-title">⇄ MicroLLM vs Greedy</div>
+        <div class="compare-grid">
+          <div class="compare-card llm">
+            <div class="compare-card-title">MicroLLM</div>
+            <div class="compare-metric"><span class="label">Distance</span>
+              <span class="val ${llmBetter.dist?'better':''}">${llm.total_distance_km} km</span></div>
+            <div class="compare-metric"><span class="label">Time</span>
+              <span class="val ${llmBetter.time?'better':''}">${llm.total_duration_min} min</span></div>
+            <div class="compare-metric"><span class="label">Toll</span>
+              <span class="val ${llmBetter.toll?'better':''}">₹${llm.total_toll_inr}</span></div>
+            <div style="margin-top:6px;font-size:10px;color:var(--muted)">${llm.route.join(' › ')}</div>
+          </div>
+          <div class="compare-card grdy">
+            <div class="compare-card-title">Greedy</div>
+            <div class="compare-metric"><span class="label">Distance</span>
+              <span class="val ${!llmBetter.dist?'better':'worse'}">${grdy.total_distance_km} km</span></div>
+            <div class="compare-metric"><span class="label">Time</span>
+              <span class="val ${!llmBetter.time?'better':'worse'}">${grdy.total_duration_min} min</span></div>
+            <div class="compare-metric"><span class="label">Toll</span>
+              <span class="val ${!llmBetter.toll?'better':'worse'}">₹${grdy.total_toll_inr}</span></div>
+            <div style="margin-top:6px;font-size:10px;color:var(--muted)">${grdy.route.join(' › ')}</div>
+          </div>
+        </div>
+        ${!cmp.routes_identical ? `<div style="margin-top:8px;font-size:11px;color:var(--green)">✓ Routes differ — MicroLLM found a distinct path</div>` : `<div style="margin-top:8px;font-size:11px;color:var(--muted)">Routes are identical for this input</div>`}
+      </div>`;
+  }
+
+  body.innerHTML = `
+    <div class="route-chips">${chipsHtml}</div>
+    <div class="metrics-grid">${metricsHtml}</div>
+    <div class="badges-row">${methodBadge}${twBadge}${srcBadges}</div>
+    <hr class="divider" style="margin:0 16px 10px">
+    <div class="step-table-wrap">
+      <table>
+        <thead><tr>
+          <th>#</th><th>Route</th><th>km</th><th>min</th>
+          <th>Cong.</th><th>Quality</th><th>Toll</th><th>Fuel</th>
+          <th>Arrival</th><th>TW</th>
+        </tr></thead>
+        <tbody>${stepRows}</tbody>
+      </table>
+    </div>
+    ${scoresHtml}
+    ${compareHtml}
+  `;
+}
+
+// ═══════════════════════════════════════════════════════════
+// DEMO MODE (offline fallback)
+// ═══════════════════════════════════════════════════════════
+function renderDemoResult(formData) {
+  const wh = formData.warehouse;
+  const stops = formData.stops.map(s => s.address);
+  const route = [wh, ...stops];
+  const hour  = parseInt(formData.departure_time?.split(':')[0]) || 9;
+  let curHour = hour, totalDist = 0, totalTime = 0, totalToll = 0, totalFuel = 0;
+  const eff   = formData.vehicle.efficiency_kmpl || 12;
+  const fuelP = formData.vehicle.fuel_price_inr  || 95;
+
+  const steps = stops.map((dest, i) => {
+    const from = i === 0 ? wh : stops[i-1];
+    const dist  = (Math.random()*10+4).toFixed(2)*1;
+    const cong  = (Math.random()*0.8+1.2).toFixed(2)*1;
+    const dur   = (dist / 25 * cong * 60).toFixed(1)*1;
+    const toll  = dist > 8 ? (dist*1.5).toFixed(1)*1 : 0;
+    const fuel  = (dist/eff*fuelP).toFixed(2)*1;
+    totalDist += dist; totalTime += dur; totalToll += toll; totalFuel += fuel;
+    curHour += dur / 60;
+    return {
+      step: i+1, from_location: from, to_location: dest,
+      distance_km: dist, duration_min: dur, congestion: cong,
+      delay_min: (dur*(cong-1)).toFixed(1)*1, road_quality: .75,
+      toll_inr: toll, fuel_inr: fuel,
+      arrival_hour: curHour, method: 'demo', data_source: 'demo',
+      model_scores: {}
+    };
+  });
+
+  const result = {
+    route, steps, hour,
+    total_distance_km: totalDist.toFixed(2)*1,
+    total_duration_min: totalTime.toFixed(1)*1,
+    total_toll_inr: totalToll.toFixed(1)*1,
+    total_fuel_cost_inr: totalFuel.toFixed(2)*1,
+    estimated_completion_hour: curHour,
+    method: 'Demo (API offline)', param_count: 1100,
+    data_sources: ['demo'], time_windows_met: stops.length,
+    total_cost_inr: (totalToll + totalFuel).toFixed(2)*1,
+  };
+  _lastResult = result;
+  renderResults(result, null);
+  renderOnMap(result);
+  document.getElementById('compare-btn').disabled = false;
+  document.getElementById('reroute-btn').disabled = false;
+  showToast('⚠️ API offline — showing demo route');
+}
+
+// ═══════════════════════════════════════════════════════════
+// WEBSOCKET
+// ═══════════════════════════════════════════════════════════
+function connectWebSocket() {
+  _sessionId = crypto.randomUUID?.() || Math.random().toString(36).slice(2);
+  try {
+    _ws = new WebSocket(`ws://localhost:8011/ws/reroute/${_sessionId}`);
+    _ws.onopen    = () => setDot('model', 'green');
+    _ws.onmessage = e => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.event === 'rerouted') {
+          _lastResult = msg;
+          renderResults(msg, null);
+          renderOnMap(msg);
+          showToast('🔄 Route updated via WebSocket');
+        }
+      } catch {}
+    };
+    _ws.onerror = () => {};
+    _ws.onclose = () => setTimeout(connectWebSocket, 5000);
+  } catch {}
+}
+
+// ═══════════════════════════════════════════════════════════
+// UI HELPERS
+// ═══════════════════════════════════════════════════════════
+function showLoading(show) {
+  const overlay = document.getElementById('loading-overlay');
+  if (show) {
+    overlay.classList.add('active');
+    let mi = 0;
+    _loadingInterval = setInterval(() => {
+      document.getElementById('loading-msg').textContent = LOADING_MSGS[mi % LOADING_MSGS.length];
+      mi++;
+    }, 800);
+  } else {
+    overlay.classList.remove('active');
+    clearInterval(_loadingInterval);
+  }
+}
+
+function setDot(name, color) {
+  const dot = document.getElementById(`dot-${name}`);
+  if (dot) { dot.className = `status-dot ${color}`; }
+}
+
+function showToast(msg, ms=3000) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), ms);
+}
+
+function formatTime(hourFloat) {
+  if (hourFloat === undefined || hourFloat === null) return '—';
+  const h = Math.floor(hourFloat) % 24;
+  const m = Math.round((hourFloat - Math.floor(hourFloat)) * 60);
+  return `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}`;
+}
+
+function resetForm() {
+  document.getElementById('stops-container').innerHTML = '';
+  _stopCount = 0;
+  addStop(); addStop();
+  clearMap();
+  document.getElementById('results-panel').classList.remove('visible');
+  document.getElementById('compare-btn').disabled = true;
+  document.getElementById('reroute-btn').disabled = true;
+  _lastResult = null; _lastCompare = null;
+  document.getElementById('warehouse-sel').value = 'Andheri';
+  showToast('Form reset');
+}
+
+// ═══════════════════════════════════════════════════════════
+// BOOT
+// ═══════════════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

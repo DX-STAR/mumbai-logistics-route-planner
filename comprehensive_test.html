@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Comprehensive Connection Test</title>
+    <meta charset="UTF-8">
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .test-section { margin: 20px 0; padding: 15px; background: #e9ecef; border-radius: 8px; }
+        .port-test { display: flex; gap: 10px; flex-wrap: wrap; }
+        .port-box { padding: 10px; background: #f8f9fa; border: 1px solid #ddd; border-radius: 5px; text-align: center; min-width: 100px; }
+        .port-working { background: #d4edda; border-color: #28a745; }
+        .port-failed { background: #f8d7da; border-color: #dc3545; }
+        .result { margin: 10px 0; padding: 10px; background: #e9ecef; border-radius: 5px; font-family: monospace; font-size: 12px; }
+        .success { color: #28a745; }
+        .error { color: #dc3545; }
+        .instructions { background: #fff3cd; padding: 15px; border-radius: 5px; margin: 10px 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔍 Mumbai Route Planner - Connection Diagnostics</h1>
+        
+        <div class="test-section">
+            <h3>🌐 Port Connectivity Test</h3>
+            <div class="port-test">
+                <div class="port-box" id="port-8010">
+                    <div>Port 8010</div>
+                    <div id="status-8010">Testing...</div>
+                </div>
+                <div class="port-box" id="port-8011">
+                    <div>Port 8011</div>
+                    <div id="status-8011">Testing...</div>
+                </div>
+                <div class="port-box" id="port-8012">
+                    <div>Port 8012</div>
+                    <div id="status-8012">Testing...</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="test-section">
+            <h3>🔍 API Functionality Test</h3>
+            <div id="api-result" class="result">Testing API endpoints...</div>
+        </div>
+        
+        <div class="instructions">
+            <h3>📋 Troubleshooting Steps</h3>
+            <ol>
+                <li><strong>Check Browser Console:</strong> Press F12 to see detailed error messages</li>
+                <li><strong>Windows Firewall:</strong> Allow Python/Node.js through Windows Defender Firewall</li>
+                <li><strong>Antivirus:</strong> Temporarily disable real-time protection</li>
+                <li><strong>Network:</strong> Check if localhost resolution works (ping localhost)</li>
+                <li><strong>Browser Cache:</strong> Try Ctrl+F5 or Incognito mode</li>
+                <li><strong>Alternative Browser:</strong> Try Firefox or Edge if Chrome fails</li>
+            </ol>
+        </div>
+        
+        <div id="diagnostics" class="result"></div>
+    </div>
+
+    <script>
+        const ports = [8010, 8011, 8012];
+        
+        async function testPort(port) {
+            const statusDiv = document.getElementById(`status-${port}`);
+            const portBox = document.getElementById(`port-${port}`);
+            
+            try {
+                const response = await fetch(`http://localhost:${port}/health`, {
+                    method: 'GET',
+                    mode: 'cors',
+                    cache: 'no-cache'
+                });
+                
+                if (response.ok) {
+                    statusDiv.textContent = 'Working';
+                    portBox.classList.add('port-working');
+                    portBox.classList.remove('port-failed');
+                } else {
+                    statusDiv.textContent = `Failed: ${response.status}`;
+                    portBox.classList.add('port-failed');
+                    portBox.classList.remove('port-working');
+                }
+            } catch (error) {
+                statusDiv.textContent = 'Error';
+                portBox.classList.add('port-failed');
+                portBox.classList.remove('port-working');
+            }
+        }
+        
+        async function testAPI() {
+            const resultDiv = document.getElementById('api-result');
+            resultDiv.innerHTML = 'Testing API functionality...';
+            
+            // Test each port until we find a working one
+            for (const port of ports) {
+                try {
+                    const response = await fetch(`http://localhost:${port}/health`, {
+                        method: 'GET',
+                        mode: 'cors',
+                        cache: 'no-cache'
+                    });
+                    
+                    if (response.ok) {
+                        const data = await response.json();
+                        resultDiv.innerHTML = `
+                            <div class="success">
+                                <h4>✅ API Working on Port ${port}!</h4>
+                                <p><strong>Status:</strong> ${data.status}</p>
+                                <p><strong>Model Loaded:</strong> ${data.model_loaded}</p>
+                                <p><strong>Locations:</strong> ${data.locations}</p>
+                                <p><strong>Timestamp:</strong> ${new Date(data.timestamp).toLocaleString()}</p>
+                            </div>
+                        `;
+                        return port; // Found working port
+                    }
+                } catch (error) {
+                    console.log(`Port ${port} failed:`, error);
+                }
+            }
+            
+            resultDiv.innerHTML += '<div class="error">❌ No working API endpoints found</div>';
+        }
+        
+        // Auto-test all ports on load
+        window.addEventListener('load', async () => {
+            for (const port of ports) {
+                await testPort(port);
+            }
+            
+            // Then test API functionality
+            const workingPort = ports.find(port => {
+                const statusDiv = document.getElementById(`status-${port}`);
+                return statusDiv.textContent === 'Working';
+            });
+            
+            if (workingPort) {
+                await testAPI();
+            } else {
+                document.getElementById('diagnostics').innerHTML = `
+                    <div class="error">
+                        <h4>❌ Connection Issues Detected</h4>
+                        <p><strong>Problem:</strong> No API endpoints are responding</p>
+                        <p><strong>Possible Causes:</strong></p>
+                        <ul>
+                            <li>Windows Firewall blocking localhost connections</li>
+                            <li>Antivirus software interfering</li>
+                            <li>Port conflicts with other applications</li>
+                            <li>Browser security policies</li>
+                        </ul>
+                        <p><strong>Solutions:</strong></p>
+                        <ol>
+                            <li>Allow Python through Windows Defender Firewall</li>
+                            <li>Temporarily disable antivirus real-time protection</li>
+                            <li>Try different browser (Firefox, Edge)</li>
+                            <li>Check Windows Event Viewer for errors</li>
+                        </ol>
+                    </div>
+                `;
+            }
+        });
+    </script>
+</body>
+</html>

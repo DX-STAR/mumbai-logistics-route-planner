@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Mumbai Route Planner - Fixed</title>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src 'self' http://localhost:8009 ws://localhost:8009; script-src 'self' 'unsafe-inline';">
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .status { padding: 10px; background: #f0f0f0; margin: 10px 0; border-radius: 5px; }
+        .test-btn { padding: 10px 20px; margin: 10px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        .result { margin: 10px 0; padding: 10px; background: #e9ecef; border-radius: 5px; }
+        .success { color: #28a745; }
+        .error { color: #dc3545; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Mumbai Route Planner - Fixed Version</h1>
+        
+        <div class="status">
+            <h3>API Status</h3>
+            <p>URL: <code>http://localhost:8009</code></p>
+            <button class="test-btn" onclick="testAPI()">Test API Connection</button>
+            <div id="api-result" class="result">Click to test...</div>
+        </div>
+        
+        <div class="status">
+            <h3>Manual Route Test</h3>
+            <button class="test-btn" onclick="testRoute()">Test Route Generation</button>
+            <div id="route-result" class="result">Click to test...</div>
+        </div>
+    </div>
+
+    <script>
+        const API = 'http://localhost:8009';
+        
+        async function testAPI() {
+            const resultDiv = document.getElementById('api-result');
+            resultDiv.innerHTML = 'Testing...';
+            
+            try {
+                // Use XMLHttpRequest for better compatibility
+                const xhr = new XMLHttpRequest();
+                xhr.open('GET', API + '/health', true);
+                xhr.onreadystatechange = function() {
+                    if (xhr.readyState === 4) {
+                        if (xhr.status === 200) {
+                            const data = JSON.parse(xhr.responseText);
+                            resultDiv.innerHTML = '<div class="success">✅ API Connected! Status: ' + data.status + ', Model: ' + data.model_loaded + '</div>';
+                        } else {
+                            resultDiv.innerHTML = '<div class="error">❌ Connection Failed! Status: ' + xhr.status + '</div>';
+                        }
+                    }
+                };
+                xhr.onerror = function() {
+                    resultDiv.innerHTML = '<div class="error">❌ Network Error!</div>';
+                };
+                xhr.send();
+            } catch (error) {
+                resultDiv.innerHTML = '<div class="error">❌ Error: ' + error.message + '</div>';
+            }
+        }
+        
+        async function testRoute() {
+            const resultDiv = document.getElementById('route-result');
+            resultDiv.innerHTML = 'Testing route generation...';
+            
+            const testData = {
+                warehouse: "Andheri",
+                stops: [{address: "Bandra", package_weight_kg: 5, package_volume_m3: 0.05, time_window_start: "09:00", time_window_end: "18:00", priority: 2}],
+                departure_time: "now",
+                vehicle: {type: "LCV", weight_kg: 1500, capacity_kg: 500, capacity_m3: 3, fuel_type: "diesel", efficiency_kmpl: 12, fuel_price_inr: 95},
+                driver: {shift_start: "08:00", shift_end: "20:00", break_after_hr: 4},
+                constraints: {avoid_tolls: false, allow_night_delivery: false}
+            };
+            
+            try {
+                const xhr = new XMLHttpRequest();
+                xhr.open('POST', API + '/route/compare', true);
+                xhr.setRequestHeader('Content-Type', 'application/json');
+                xhr.onreadystatechange = function() {
+                    if (xhr.readyState === 4) {
+                        if (xhr.status === 200) {
+                            const data = JSON.parse(xhr.responseText);
+                            resultDiv.innerHTML = '<div class="success">✅ Route Generated! Distance: ' + data.microllm.total_distance_km + 'km</div>';
+                        } else {
+                            resultDiv.innerHTML = '<div class="error">❌ Route Failed! Status: ' + xhr.status + ', Response: ' + xhr.responseText + '</div>';
+                        }
+                    }
+                };
+                xhr.onerror = function() {
+                    resultDiv.innerHTML = '<div class="error">❌ Network Error!</div>';
+                };
+                xhr.send(JSON.stringify(testData));
+            } catch (error) {
+                resultDiv.innerHTML = '<div class="error">❌ Error: ' + error.message + '</div>';
+            }
+        }
+        
+        // Auto-test on load
+        window.addEventListener('load', function() {
+            setTimeout(testAPI, 100);
+        });
+    </script>
+</body>
+</html>

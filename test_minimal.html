@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Minimal Server</title>
+</head>
+<body>
+    <h1>Test Minimal Server</h1>
+    <button onclick="testHealth()">Test Health</button>
+    <button onclick="testPost()">Test POST</button>
+    <div id="result"></div>
+
+    <script>
+        const API = 'http://localhost:8012';
+        
+        async function testHealth() {
+            try {
+                const response = await fetch(`${API}/health`);
+                const data = await response.json();
+                document.getElementById('result').innerHTML = '<h3>✅ Health: ' + data.status + '</h3>';
+            } catch (error) {
+                document.getElementById('result').innerHTML = '<h3>❌ Health Error: ' + error.message + '</h3>';
+            }
+        }
+        
+        async function testPost() {
+            try {
+                const testData = {
+                    warehouse: "Andheri",
+                    stops: [{address: "Bandra", package_weight_kg: 5}],
+                    departure_time: "now"
+                };
+                
+                const response = await fetch(`${API}/test`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(testData)
+                });
+                const data = await response.json();
+                document.getElementById('result').innerHTML = '<h3>✅ POST Success: ' + JSON.stringify(data) + '</h3>';
+            } catch (error) {
+                document.getElementById('result').innerHTML = '<h3>❌ POST Error: ' + error.message + '</h3>';
+            }
+        }
+    </script>
+</body>
+</html>
