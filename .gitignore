@@ -1,4 +1,4 @@
-# Python
+# ── Python ────────────────────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
 *.pyo
@@ -11,36 +11,57 @@ build/
 .eggs/
 *.whl
 
-# Virtual environments
+# ── Virtual Environments ──────────────────────────────────────────────────────
 .venv/
 venv/
 env/
 ENV/
 
-# Environment variables (keep .env.example, not .env)
+# ── Secrets & Environment ─────────────────────────────────────────────────────
+# Keep .env.example (template), never commit real secrets
 .env
 
-# Jupyter
-.ipynb_checkpoints/
+# ── Runtime Cache Files (machine-generated, re-built automatically) ───────────
+data/osm_cache.json
+data/osrm_route_cache.json
 
-# IDE
+# ── Generated Datasets (re-generate with: python data/generate_dataset.py) ───
+data/delivery_dataset.csv
+
+# ── SQLite Databases (local runtime state) ───────────────────────────────────
+*.db
+*.sqlite
+*.sqlite3
+
+# ── Debug & Diagnostic Scripts ────────────────────────────────────────────────
+check_api.py
+check_imports.py
+
+# ── Development Scratch Files ─────────────────────────────────────────────────
+test_request.json
+project_analysis.md
+
+# ── IDE / Editor ─────────────────────────────────────────────────────────────
 .vscode/
 .idea/
 *.swp
 *.swo
+*.suo
+*.user
 
-# OS
+# ── OS Artifacts ─────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# Large / generated files
+# ── Logs & Archives ──────────────────────────────────────────────────────────
+*.log
 *.zip
 *.tar.gz
-*.log
+*.bak
 
-# Database files (local SQLite)
-delivery_history.db
+# ── Jupyter ───────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
 
-# Node (if any)
+# ── Node (if any frontend build tools added later) ───────────────────────────
 node_modules/
