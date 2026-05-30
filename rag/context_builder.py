@@ -115,11 +115,31 @@ class ContextBuilder:
         context: dict,
         vehicle_remaining_cap: float,
         hour: int,
+        stop_configs: dict = None,
     ) -> np.ndarray:
         """
         Builds a (14,) float32 feature vector in exact FEATURE_COLS order.
+
+        stop_configs : optional dict {location_name: {time_window_start, time_window_end}}
+                       used to compute feature 10 (time_window_urgency) accurately.
         """
         seg = context["routing"].get((current, dest), {})
+
+        # Feature 10: time_window_urgency — how urgent is this delivery?
+        urgency = 0.0
+        if stop_configs and dest in stop_configs:
+            cfg = stop_configs[dest]
+            end_str   = cfg.get("time_window_end",   "18:00")
+            start_str = cfg.get("time_window_start", "09:00")
+            try:
+                def _to_h(s):
+                    h, m = s.split(":")
+                    return int(h) + int(m) / 60
+                window_h  = max(0.5, _to_h(end_str) - _to_h(start_str))
+                elapsed   = hour - (_to_h(end_str) - window_h)
+                urgency   = max(0.0, min(1.0, elapsed / window_h))
+            except Exception:
+                urgency = 0.0
 
         vec = np.array([
             LOCATIONS[current]["lat"],                          # 0  origin_lat
@@ -132,7 +152,7 @@ class ContextBuilder:
             float(seg.get("live_delay_min", 2.0)),             # 7  live_delay_min
             float(seg.get("road_quality_score", 0.65)),        # 8  road_quality_score
             float(seg.get("toll_cost_inr", 0.0)),              # 9  toll_cost_inr
-            0.0,                                                # 10 time_window_urgency (Iter5)
+            float(urgency),                                     # 10 time_window_urgency
             float(vehicle_remaining_cap),                       # 11 vehicle_remaining_cap
             float(hour),                                        # 12 hour_of_day
             float(int(hour in PEAK_HOURS)),                    # 13 is_peak_hour
@@ -147,13 +167,16 @@ class ContextBuilder:
         context: dict,
         vehicle_remaining_cap: float,
         hour: int,
+        stop_configs: dict = None,
     ) -> np.ndarray:
         """
         Returns (N, 14) array - one feature vector per remaining stop.
+
+        stop_configs : optional dict {location_name: config_dict} for urgency feature.
         """
         rows = [
             self.build_feature_vector(current, dest, context,
-                                       vehicle_remaining_cap, hour)
+                                       vehicle_remaining_cap, hour, stop_configs)
             for dest in remaining
         ]
         return np.stack(rows, axis=0)

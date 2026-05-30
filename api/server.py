@@ -19,7 +19,16 @@ import os
 import json
 import uuid
 import time
+import logging
 from datetime import datetime
+
+# ── Logging setup ─────────────────────────────────────────────────────────────
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger("mumbai_logistics")
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -113,10 +122,7 @@ def _build_route_request_args(req) -> dict:
         dc_raw    = req.driver
         cs_raw    = req.constraints
 
-    # Debug logging
-    print(f"DEBUG: warehouse='{warehouse}', type={type(warehouse)}")
-    print(f"DEBUG: stops_raw={stops_raw}, type={type(stops_raw)}")
-    print(f"DEBUG: Available locations: {list(LOCATIONS.keys())[:5]}...")
+    logger.debug("warehouse='%s', stops count=%d", warehouse, len(stops_raw))
 
     hour = _parse_hour(departure)
 
@@ -216,11 +222,10 @@ if _FASTAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["*"],
-        allow_headers=["*"],
-        allow_credentials=True,
-        expose_headers=["*"],
+        allow_origins=["http://localhost:8000", "http://127.0.0.1:8000"],
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept"],
+        allow_credentials=False,
     )
 
     # ── Serve static HTML files from project root ─────────────────────────────
@@ -290,40 +295,40 @@ if _FASTAPI:
     @app.post("/route/generate")
     async def generate_route(req: RouteRequest):
         try:
-            print(f"DEBUG: Generate route request received")
+            logger.info("POST /route/generate — building route")
             gen, _, _ = _get_generators()
             kwargs    = _build_route_request_args(req)
-            print(f"DEBUG: About to call gen.generate_route")
             result    = gen.generate_route(**kwargs)
-            print(f"DEBUG: Route generated successfully")
             result    = _post_process_result(result, kwargs["stop_configs"], kwargs["hour"])
-            print(f"DEBUG: Post-processing completed")
+            logger.info("Route generated: %s (%.1f km)",
+                        " -> ".join(result["route"]), result["total_distance_km"])
             return result
         except ValueError as e:
             error_msg = str(e).encode('utf-8', errors='replace').decode('utf-8')
-            print(f"DEBUG: ValueError in generate_route: {error_msg}")
+            logger.warning("Validation error in /route/generate: %s", error_msg)
             import traceback
-            traceback.print_exc()
+            logger.debug(traceback.format_exc())
             raise HTTPException(status_code=422, detail=error_msg)
         except Exception as e:
             error_msg = str(e).encode('utf-8', errors='replace').decode('utf-8')
-            print(f"DEBUG: Exception in generate_route: {error_msg}")
-            import traceback
-            traceback.print_exc()
+            logger.error("Unexpected error in /route/generate: %s", error_msg, exc_info=True)
             raise HTTPException(status_code=500, detail=error_msg)
 
     # ── /route/compare ────────────────────────────────────────────────────────
     @app.post("/route/compare")
     async def compare_routes(req: RouteRequest):
         try:
-            print(f"DEBUG: Received RouteRequest: {req}")
+            logger.info("POST /route/compare — comparing MicroLLM vs Greedy")
             gen_llm, gen_greedy, _ = _get_generators()
             kwargs = _build_route_request_args(req)
-            
-            print(f"DEBUG: Generated kwargs keys: {list(kwargs.keys())}")
 
-            result_llm    = gen_llm.generate_route(**kwargs)
-            result_greedy = gen_greedy.generate_route(**kwargs)
+            # Build RAG context ONCE so both routes see identical data (Priority 4)
+            shared_ctx = gen_llm.context_builder.build_context(
+                kwargs["warehouse"], kwargs["delivery_stops"], kwargs["hour"]
+            )
+
+            result_llm    = gen_llm.generate_route(**kwargs, _shared_context=shared_ctx)
+            result_greedy = gen_greedy.generate_route(**kwargs, _shared_context=shared_ctx)
 
             result_llm    = _post_process_result(result_llm,    kwargs["stop_configs"], kwargs["hour"])
             result_greedy = _post_process_result(result_greedy, kwargs["stop_configs"], kwargs["hour"])
@@ -338,9 +343,15 @@ if _FASTAPI:
                 "toll_diff_inr": round(
                     result_greedy["total_toll_inr"] - result_llm["total_toll_inr"], 1
                 ),
+                "fuel_diff_inr": round(
+                    result_greedy["total_fuel_cost_inr"] - result_llm["total_fuel_cost_inr"], 2
+                ),
                 "routes_identical": (result_llm["route"] == result_greedy["route"]),
+                "llm_truncated":    result_llm.get("truncated", False),
+                "greedy_truncated": result_greedy.get("truncated", False),
             }
-
+            logger.info("Comparison complete — distance diff: %.1f km",
+                        comparison["distance_diff_km"])
             return {
                 "microllm":   result_llm,
                 "greedy":     result_greedy,
@@ -348,13 +359,11 @@ if _FASTAPI:
             }
         except ValueError as e:
             error_msg = str(e).encode('utf-8', errors='replace').decode('utf-8')
-            print(f"DEBUG: ValueError in compare_routes: {error_msg}")
+            logger.warning("Validation error in /route/compare: %s", error_msg)
             raise HTTPException(status_code=422, detail=error_msg)
         except Exception as e:
             error_msg = str(e).encode('utf-8', errors='replace').decode('utf-8')
-            print(f"DEBUG: Exception in compare_routes: {error_msg}")
-            import traceback
-            traceback.print_exc()
+            logger.error("Unexpected error in /route/compare: %s", error_msg, exc_info=True)
             raise HTTPException(status_code=500, detail=error_msg)
 
     # ── WebSocket /ws/reroute/{session_id} ────────────────────────────────────

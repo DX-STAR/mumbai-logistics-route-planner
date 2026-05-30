@@ -36,32 +36,85 @@ def _sim_delay(duration_min: float, congestion: float) -> float:
     delay = duration_min * (1.0 - 1.0 / congestion)
     return max(0.0, round(delay, 2))
 
+import logging as _logging
+_router_log = _logging.getLogger("mumbai_logistics.router")
+
+# Disk cache path — persists routes across server restarts
+_OSRM_CACHE_PATH = os.path.join(
+    os.path.dirname(__file__), "..", "data", "osrm_route_cache.json"
+)
+
+def _load_disk_cache() -> dict:
+    """Load the persisted OSRM route cache from disk."""
+    try:
+        if os.path.exists(_OSRM_CACHE_PATH):
+            with open(_OSRM_CACHE_PATH) as f:
+                return json.load(f)
+    except Exception:
+        pass
+    return {}
+
+def _save_disk_cache(cache: dict):
+    """Persist the OSRM route cache to disk."""
+    try:
+        os.makedirs(os.path.dirname(_OSRM_CACHE_PATH), exist_ok=True)
+        with open(_OSRM_CACHE_PATH, "w") as f:
+            json.dump(cache, f)
+    except Exception:
+        pass
+
+
 # ── OSRM Client ───────────────────────────────────────────────────────────────
 class OSRMClient:
     """
-    Fetches road routes from the free public OSRM instance.
+    Fetches real road routes from public OSRM instances (free, no API key).
     Returns distance_km, duration_min, and polyline_coords (for Leaflet).
+
+    Uses HTTPS and persists a disk cache so routes survive server restarts.
+    Tries two public OSRM servers before giving up.
     """
 
+    # Primary + backup public OSRM servers (both free, no key needed)
+    _SERVERS = [
+        "https://router.project-osrm.org",
+        "http://router.project-osrm.org",
+    ]
+
     def __init__(self):
-        self.base_url = "http://router.project-osrm.org"
-        self._cache: dict = {}
+        # Load persistent disk cache at startup
+        raw = _load_disk_cache()
+        # Convert list keys back to tuples
+        self._cache: dict = {
+            tuple(k.split("|")): v for k, v in raw.items()
+        } if raw else {}
+        self._new_entries = 0
+
         try:
             import requests as _r
             self._session = _r.Session()
-            self._session.headers["User-Agent"] = "MumbaiLogisticsPlanner/1.0"
+            self._session.headers["User-Agent"] = "MumbaiLogisticsPlanner/1.0 (academic project)"
             self._requests_available = True
+            _router_log.info("OSRMClient ready — %d routes cached from disk", len(self._cache))
         except ImportError:
             self._requests_available = False
+            _router_log.warning("requests not installed — OSRM unavailable")
 
-    def _cache_key(self, lat1, lon1, lat2, lon2):
-        return (round(lat1, 4), round(lon1, 4), round(lat2, 4), round(lon2, 4))
+    def _cache_key(self, lat1, lon1, lat2, lon2) -> tuple:
+        return (str(round(lat1, 4)), str(round(lon1, 4)),
+                str(round(lat2, 4)), str(round(lon2, 4)))
+
+    def _persist(self):
+        """Save cache to disk every 5 new entries."""
+        self._new_entries += 1
+        if self._new_entries % 5 == 0:
+            _save_disk_cache({
+                "|".join(k): v for k, v in self._cache.items()
+            })
 
     def get_route(self, lat1: float, lon1: float, lat2: float, lon2: float) -> dict:
         """
-        Returns {distance_km, duration_min, polyline_coords: [[lat,lon]], source}
-        or None on failure.
-        OSRM uses lon,lat order in the URL.
+        Returns {distance_km, duration_min, polyline_coords: [[lat,lon]], source: 'osrm'}
+        or None if ALL servers fail.
         """
         key = self._cache_key(lat1, lon1, lat2, lon2)
         if key in self._cache:
@@ -70,35 +123,53 @@ class OSRMClient:
         if not self._requests_available:
             return None
 
-        url = (
-            f"{self.base_url}/route/v1/driving/"
-            f"{lon1},{lat1};{lon2},{lat2}"
-            "?overview=full&geometries=geojson&steps=false"
+        for server in self._SERVERS:
+            url = (
+                f"{server}/route/v1/driving/"
+                f"{lon1},{lat1};{lon2},{lat2}"
+                "?overview=full&geometries=geojson&steps=false"
+            )
+            try:
+                resp = self._session.get(url, timeout=10)
+                resp.raise_for_status()
+                data = resp.json()
+
+                if not data.get("routes"):
+                    _router_log.warning("OSRM returned no routes from %s: %s", server, data)
+                    continue
+
+                route = data["routes"][0]
+                coords_lonlat = route["geometry"]["coordinates"]
+                # OSRM returns [lon, lat] — convert to [lat, lon] for Leaflet
+                polyline = [[c[1], c[0]] for c in coords_lonlat]
+                result = {
+                    "distance_km":    round(route["distance"] / 1000, 3),
+                    "duration_min":   round(route["duration"] / 60, 2),
+                    "polyline_coords": polyline,
+                    "source":         "osrm",
+                }
+                self._cache[key] = result
+                self._persist()
+                _router_log.debug(
+                    "OSRM route cached: %.3f km, %.1f min, %d polyline pts",
+                    result["distance_km"], result["duration_min"], len(polyline)
+                )
+                return result
+
+            except Exception as exc:
+                _router_log.warning("OSRM request failed (%s): %s", server, exc)
+                continue
+
+        _router_log.error(
+            "All OSRM servers failed for (%.4f,%.4f)->(%.4f,%.4f) — using simulation",
+            lat1, lon1, lat2, lon2
         )
-        try:
-            resp = self._session.get(url, timeout=8)
-            resp.raise_for_status()
-            data = resp.json()
-            route = data["routes"][0]
-            coords_lonlat = route["geometry"]["coordinates"]
-            # Convert from [lon,lat] to [lat,lon] for Leaflet
-            polyline = [[c[1], c[0]] for c in coords_lonlat]
-            result = {
-                "distance_km":    round(route["distance"] / 1000, 3),
-                "duration_min":   round(route["duration"] / 60, 2),
-                "polyline_coords": polyline,
-                "source":         "osrm",
-            }
-            self._cache[key] = result
-            return result
-        except Exception:
-            return None
+        return None
 
     def get_table(self, locations_dict: dict) -> dict:
         """
+        Bulk duration+distance matrix via OSRM /table endpoint.
         locations_dict: {name: (lat, lon)}
-        Returns {durations: {(ni,nj): float_min}, distances: {(ni,nj): float_km},
-                 source: "osrm"}  or None on failure.
         """
         if not self._requests_available:
             return None
@@ -107,25 +178,28 @@ class OSRMClient:
         coords_str = ";".join(
             f"{lon},{lat}" for lat, lon in locations_dict.values()
         )
-        url = (
-            f"{self.base_url}/table/v1/driving/{coords_str}"
-            "?annotations=duration,distance"
-        )
-        try:
-            resp = self._session.get(url, timeout=12)
-            resp.raise_for_status()
-            data = resp.json()
-            dur_matrix  = data["durations"]   # seconds
-            dist_matrix = data["distances"]    # metres
-            durations, distances = {}, {}
-            for i, ni in enumerate(names):
-                for j, nj in enumerate(names):
-                    if i != j:
-                        durations[(ni, nj)]  = round(dur_matrix[i][j] / 60, 2)
-                        distances[(ni, nj)]  = round(dist_matrix[i][j] / 1000, 3)
-            return {"durations": durations, "distances": distances, "source": "osrm"}
-        except Exception:
-            return None
+        for server in self._SERVERS:
+            url = (
+                f"{server}/table/v1/driving/{coords_str}"
+                "?annotations=duration,distance"
+            )
+            try:
+                resp = self._session.get(url, timeout=15)
+                resp.raise_for_status()
+                data = resp.json()
+                dur_matrix  = data["durations"]   # seconds
+                dist_matrix = data["distances"]    # metres
+                durations, distances = {}, {}
+                for i, ni in enumerate(names):
+                    for j, nj in enumerate(names):
+                        if i != j:
+                            durations[(ni, nj)]  = round(dur_matrix[i][j] / 60, 2)
+                            distances[(ni, nj)]  = round(dist_matrix[i][j] / 1000, 3)
+                return {"durations": durations, "distances": distances, "source": "osrm"}
+            except Exception as exc:
+                _router_log.warning("OSRM table failed (%s): %s", server, exc)
+                continue
+        return None
 
 
 # ── Simulated Router ──────────────────────────────────────────────────────────

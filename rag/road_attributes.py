@@ -69,6 +69,7 @@ class OverpassClient:
             resp = self._session.post(
                 self.base_url,
                 data={"data": ql_string},
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
                 timeout=15,
             )
             resp.raise_for_status()

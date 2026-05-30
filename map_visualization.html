@@ -402,7 +402,7 @@
 // ═══════════════════════════════════════════════════════════
 // CONFIG
 // ═══════════════════════════════════════════════════════════
-const API = 'http://localhost:8011';
+const API = '';  // relative URL — always matches the server port
 let _locations = {};        // name → {lat, lon, index}
 let _defaults  = {};        // vehicle defaults from API
 let _stopCount = 0;
@@ -1065,7 +1065,8 @@ function renderDemoResult(formData) {
 function connectWebSocket() {
   _sessionId = crypto.randomUUID?.() || Math.random().toString(36).slice(2);
   try {
-    _ws = new WebSocket(`ws://localhost:8011/ws/reroute/${_sessionId}`);
+    const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+    _ws = new WebSocket(`${wsProto}://${location.host}/ws/reroute/${_sessionId}`);
     _ws.onopen    = () => setDot('model', 'green');
     _ws.onmessage = e => {
       try {
